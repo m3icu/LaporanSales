@@ -107,7 +107,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbzmVveuFW2MH4sxJ_Jp8NqCcCXP0JdnpNYGjZnsCLFkV_7YIXE5YdfMNrkEMV71M-en/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyB8xhRRg5iWtPe-mY4ylwkyD-GGx-9_H2LhfHF3X2Y2JcM12k8NWelKChgWuxmB_EI/exec';
 const NOMOR_WA_ADMIN = '6289657160578';
 
 let DAFTAR_TOKO = [], currentVisit = null, selfieData = null, mediaStream = null, gpsData = null, orders = [];
@@ -350,7 +350,7 @@ async function capturePhoto(){
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '12px sans-serif';
   const alamat = alamatData || '-';
-  const maxChar = 40;
+  const maxChar = 80;
   const b1 = alamat.slice(0, maxChar);
   const b2 = alamat.slice(maxChar, maxChar * 2);
   ctx.fillText(b1, startX, y);
@@ -536,7 +536,7 @@ async function selesaiKunjungan(){
     script.src = API_URL + '?action=latest&callback=ambilLinkWA&t=' + Date.now();
     document.body.appendChild(script);
 
-  }, 4000);
+  }, 8000);
 }
 </script>
 </body>
