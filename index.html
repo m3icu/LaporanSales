@@ -32,6 +32,11 @@
   .product-row { display:grid; grid-template-columns:1.6fr 0.7fr 1.2fr 1.1fr auto; gap:4px; margin-bottom:8px; align-items:center; }
   .product-row input, .product-row select { padding:8px 5px; font-size:12px; }
   .product-row button { padding:8px; font-size:14px; width:auto; margin:0; }
+  .jadwal-item { border:1px solid #e0e6ed; border-radius:10px; padding:10px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; background:#f8fafc; }
+  .jadwal-item.selesai { background:#e8f5e9; border-color:#a5d6a7; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:20px; font-weight:700; display:inline-block; margin-top:4px; }
+  .badge-wait { background:#fff3cd; color:#856404; }
+  .badge-done { background:#d4edda; color:#155724; }
   .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:12px 20px; border-radius:30px; font-size:14px; z-index:999; opacity:0; transition:.3s; pointer-events:none; max-width:90%; text-align:center; }
   .toast.show { opacity:1; bottom:30px; }
 </style>
@@ -39,6 +44,22 @@
 <body>
 <div class="header"><h1>📱 Laporan Sales</h1><small id="headerSub"></small></div>
 <div class="container">
+
+  <div class="card" id="jadwalCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h2 style="margin:0;">📋 Kunjungan Wajib Saya</h2>
+      <button class="btn-gray btn-sm" onclick="loadJadwalSales()">🔄 Refresh</button>
+    </div>
+    <label>👤 Pilih Nama Sales</label>
+    <select id="pilihSales" onchange="simpanSales()">
+      <option value="">-- Pilih Nama Anda --</option>
+      <option value="RESNA">RESNA</option>
+      <option value="ANDI">ANDI</option>
+      <option value="BUDI">BUDI</option>
+    </select>
+    <div id="listJadwal" style="margin-top:12px;font-size:13px;color:#666;">Pilih nama sales untuk memuat daftar kunjungan wajib...</div>
+  </div>
+
   <div class="card hidden" id="activeVisitCard">
     <h2>🏪 Kunjungan Aktif</h2>
     <div class="info-row"><span>Toko</span><b id="av_toko">-</b></div>
@@ -47,8 +68,9 @@
     <div class="info-row"><span>Total Order</span><b id="av_order">Rp 0</b></div>
     <div class="divider"></div>
     <button class="btn-green" onclick="showOrderForm()">🛒 Input Orderan</button>
-    <button class="btn-red" onclick="selesaiKunjungan()" style="margin-top:16px;">✅ SELESAI & KIRIM KE KANTOR  </button>
+    <button class="btn-red" onclick="selesaiKunjungan()" style="margin-top:16px;">✅ SELESAI & KIRIM KE KANTOR</button>
   </div>
+
   <div class="card" id="checkinCard">
     <h2>🟢 Check-in Kunjungan Toko</h2>
     <label>🏪 Pilih Nama Toko</label>
@@ -74,6 +96,7 @@
     <input type="text" id="ci_jam" readonly>
     <button class="btn-primary" style="padding:20px;font-size:17px;" onclick="checkIn()">✅ SIMPAN CHECK-IN ✅ </button>
   </div>
+
   <div class="card hidden" id="orderCard">
     <h2>🛒 Input Orderan</h2>
     <div id="productList"></div>
@@ -86,13 +109,90 @@
 </div>
 <div class="toast" id="toast"></div>
 <script>
-// PASTIKAN URL INI ADALAH URL DEPLOYMENT ANDA YANG BERAKHIRAN /exec
-const API_URL = 'https://script.google.com/macros/s/AKfycbz58uZFzenv_ErMGTzfRUsb3hZTDc7mgZhUkPbeivVrqdc70nGlZJkDVh8pQ26THfpn/exec';
+const API_URL = 'https://google.com';
 const NOMOR_WA_ADMIN = '6289657160578';
 
 let DAFTAR_TOKO = [], currentVisit = null, selfieData = null, mediaStream = null, gpsData = null, orders = [];
 let latData = '', lngData = '', alamatData = '-';
 
+window.onload = async function() {
+  document.getElementById('ci_jam').value = nowStr();
+  document.getElementById('headerSub').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  
+  const savedSales = localStorage.getItem('nama_sales_aktif');
+  if (savedSales) {
+    document.getElementById('pilihSales').value = savedSales;
+    loadJadwalSales();
+  }
+  await loadDaftarToko();
+};
+
+function simpanSales() {
+  const s = document.getElementById('pilihSales').value;
+  localStorage.setItem('nama_sales_aktif', s);
+  loadJadwalSales();
+}
+
+function loadJadwalSales() {
+  const sales = document.getElementById('pilihSales').value;
+  const box = document.getElementById('listJadwal');
+  if (!sales) {
+    box.innerHTML = 'Pilih nama sales untuk memuat daftar kunjungan wajib...';
+    return;
+  }
+  box.innerHTML = '⏳ Memuat jadwal kunjungan wajib...';
+
+  window.terimaJadwal = function(res) {
+    if (res && res.result === 'success') {
+      if (!res.jadwal || res.jadwal.length === 0) {
+        box.innerHTML = '<div style="padding:10px;text-align:center;color:#888;">Tidak ada jadwal wajib untuk ' + sales + '.</div>';
+      } else {
+        box.innerHTML = '';
+        res.jadwal.forEach(item => {
+          const isDone = item.status === 'Selesai';
+          const div = document.createElement('div');
+          div.className = 'jadwal-item' + (isDone ? ' selesai' : '');
+          div.innerHTML = `
+            <div>
+              <div style="font-weight:700;font-size:14px;color:#1a1a1a;">${item.toko}</div>
+              <div style="font-size:11px;color:#555;">Jadwal: ${item.tanggal}</div>
+              <span class="badge ${isDone ? 'badge-done' : 'badge-wait'}">${isDone ? '✅ Selesai' : '⏳ Wajib Kunjung'}</span>
+            </div>
+            <div>
+              ${isDone 
+                ? `<a href="${item.fotoUrl}" target="_blank" style="font-size:12px;color:#0a8f4d;font-weight:bold;text-decoration:none;">📸 Lihat Bukti</a>` 
+                : `<button class="btn-primary btn-sm" onclick="pilihDariJadwal('${item.toko.replace(/'/g, "\\'")}')">Pilih</button>`}
+            </div>
+          `;
+          box.appendChild(div);
+        });
+      }
+    } else {
+      box.innerHTML = '❌ Gagal memuat jadwal.';
+    }
+    const sc = document.getElementById('jsonp-jadwal');
+    if (sc) sc.remove();
+  };
+
+  const sc = document.createElement('script');
+  sc.id = 'jsonp-jadwal';
+  sc.src = `${API_URL}?action=jadwal&sales=${encodeURIComponent(sales)}&callback=terimaJadwal&t=${Date.now()}`;
+  document.body.appendChild(sc);
+}
+
+function pilihDariJadwal(namaToko) {
+  const select = document.getElementById('ci_toko');
+  select.value = namaToko;
+  if (select.value !== namaToko) {
+    const opt = document.createElement('option');
+    opt.value = namaToko;
+    opt.textContent = namaToko;
+    select.appendChild(opt);
+    select.value = namaToko;
+  }
+  toast('🏪 Toko dipilih: ' + namaToko);
+  document.getElementById('checkinCard').scrollIntoView({ behavior: 'smooth' });
+}
 function terjemahkanAlamat(lat, lng) {
   return new Promise((resolve) => {
     window.terimaAlamat = function(data) {
@@ -113,12 +213,6 @@ function terjemahkanAlamat(lat, lng) {
   });
 }
 
-window.onload = async function() {
-  document.getElementById('ci_jam').value = nowStr();
-  document.getElementById('headerSub').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  await loadDaftarToko();
-};
-
 function loadDaftarToko() {
   const selectToko = document.getElementById('ci_toko');
   selectToko.innerHTML = '<option value="">⏳ Memuat data toko...</option>';
@@ -133,7 +227,6 @@ function loadDaftarToko() {
           opt.value = t.nama; opt.textContent = t.nama;
           selectToko.appendChild(opt);
         });
-        toast('✅ ' + DAFTAR_TOKO.length + ' toko dimuat');
       } else {
         selectToko.innerHTML = '<option value="">(Gagal memuat data)</option>';
       }
@@ -194,7 +287,6 @@ function pakaiTokoManual(){
     toast('✅ Koordinat & alamat diambil');
   }, ()=>{ document.getElementById('ci_lokasi').value = 'Gagal ambil GPS'; }, { enableHighAccuracy: true, timeout: 10000 });
 }
-
 async function openCamera(){
   try{
     mediaStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' } });
@@ -226,16 +318,12 @@ async function capturePhoto(){
 
   const v = document.getElementById('video'), c = document.getElementById('canvas');
   const ctx = c.getContext('2d');
-  
-  // PERBAIKAN: Kecilkan resolusi foto menjadi maksimal 600px lebar
   const MAX_WIDTH = 600;
   const scale = Math.min(1, MAX_WIDTH / (v.videoWidth || 720));
   c.width = (v.videoWidth || 720) * scale;
   c.height = (v.videoHeight || 960) * scale;
-  
   ctx.drawImage(v, 0, 0, c.width, c.height);
 
-  // Kotak hitam diperkecil menyesuaikan resolusi baru
   const boxHeight = 140;
   ctx.fillStyle = 'rgba(0,0,0,0.75)';
   ctx.fillRect(0, c.height - boxHeight, c.width, boxHeight);
@@ -247,41 +335,26 @@ async function capturePhoto(){
   const startX = 22;
   let y = c.height - boxHeight + 28;
 
-  // Nama Toko
-  ctx.fillStyle = '#FFC107';
-  ctx.font = 'bold 16px sans-serif';
+  ctx.fillStyle = '#FFC107'; ctx.font = 'bold 16px sans-serif';
   ctx.fillText('📍 ' + namaToko.toUpperCase(), startX, y);
 
-  // Tanggal & Jam
-  y += 22;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 12px sans-serif';
+  y += 22; ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 12px sans-serif';
   ctx.fillText(tgl + ' • ' + nowStr() + ' WIB', startX, y);
 
-  // Alamat
-  y += 18;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '12px sans-serif';
+  y += 18; ctx.fillStyle = '#FFFFFF'; ctx.font = '12px sans-serif';
   const alamat = alamatData || '-';
   const maxChar = 40;
-  const b1 = alamat.slice(0, maxChar);
-  const b2 = alamat.slice(maxChar, maxChar * 2);
-  ctx.fillText(b1, startX, y);
-  if (b2) { y += 16; ctx.fillText(b2, startX, y); }
+  ctx.fillText(alamat.slice(0, maxChar), startX, y);
+  if (alamat.slice(maxChar, maxChar * 2)) { y += 16; ctx.fillText(alamat.slice(maxChar, maxChar * 2), startX, y); }
 
-  // GPS
-  y += 18;
-  ctx.fillStyle = '#A5D6A7';
-  ctx.font = 'bold 11px monospace';
+  y += 18; ctx.fillStyle = '#A5D6A7'; ctx.font = 'bold 11px monospace';
   ctx.fillText('GPS: ' + gpsData, startX, y);
 
-  // PERBAIKAN: Turunkan kualitas kompresi ke 0.4 (40%)
   selfieData = c.toDataURL('image/jpeg', 0.4); 
-  
   const p = document.getElementById('selfiePreview');
   p.src = selfieData; p.classList.remove('hidden');
   closeCamera();
-  toast('📸 Foto siap (ukuran dioptimalkan)');
+  toast('📸 Foto siap');
 }
 
 function closeCamera(){
@@ -292,10 +365,13 @@ function closeCamera(){
 }
 
 function checkIn(){
+  const sales = document.getElementById('pilihSales').value;
+  if(!sales){ toast('⚠️ Pilih nama sales di bagian atas'); return; }
   const toko = document.getElementById('ci_toko').value;
   if(!toko){ toast('⚠️ Pilih nama toko'); return; }
   if(!selfieData){ toast('⚠️ Foto selfie wajib'); return; }
   currentVisit = { 
+    sales: sales,
     tanggal: todayStr(), 
     toko: toko, 
     lokasi: document.getElementById('ci_lokasi').value || '-', 
@@ -306,6 +382,7 @@ function checkIn(){
     selfie: selfieData 
   };
   orders = []; selfieData = null; latData = ''; lngData = ''; alamatData = '-';
+  document.getElementById('jadwalCard').classList.add('hidden');
   document.getElementById('checkinCard').classList.add('hidden');
   document.getElementById('activeVisitCard').classList.remove('hidden');
   document.getElementById('av_toko').textContent = currentVisit.toko;
@@ -361,7 +438,6 @@ async function selesaiKunjungan(){
 
   toast('⏳ Mengirim data ke Google...');
 
-  // 1. BUAT IFRAME TERSEMBUNYI (Bebas CORS)
   let iframe = document.getElementById('iframe_kirim');
   if (!iframe) {
     iframe = document.createElement('iframe');
@@ -371,7 +447,6 @@ async function selesaiKunjungan(){
     document.body.appendChild(iframe);
   }
 
-  // 2. BUAT FORM DAN MASUKKAN DATA
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = API_URL;
@@ -379,6 +454,7 @@ async function selesaiKunjungan(){
   form.style.display = 'none';
 
   const dataKirim = {
+    sales: currentVisit.sales || '',
     tanggal: currentVisit.tanggal,
     toko: currentVisit.toko,
     jamMasuk: currentVisit.jamMasuk,
@@ -399,18 +475,17 @@ async function selesaiKunjungan(){
     form.appendChild(input);
   }
 
-  // 3. KIRIM FORM (Proses di latar belakang)
   document.body.appendChild(form);
   form.submit();
   form.remove();
 
-  // 4. TUNGGU 4 DETIK, LALU AMBIL LINK DARI SHEET
   toast('⏳ Menyiapkan WhatsApp...');
   setTimeout(() => {
     window.ambilLinkWA = function(res) {
-      let linkMaps = (currentVisit.lat && currentVisit.lng) ? `https://www.google.com/maps?q=${currentVisit.lat},${currentVisit.lng}` : '-';
+      let linkMaps = (currentVisit.lat && currentVisit.lng) ? `https://google.com{currentVisit.lat},${currentVisit.lng}` : '-';
       
       let pesanWA = '*LAPORAN KUNJUNGAN & ORDER*\n' +
+                    'Sales : *' + currentVisit.sales + '*\n' +
                     'Tanggal : ' + currentVisit.tanggal + '\n' +
                     'Toko : *' + currentVisit.toko + '*\n' +
                     'Jam : ' + currentVisit.jamMasuk + ' - ' + jamKeluar + '\n' +
@@ -426,16 +501,16 @@ async function selesaiKunjungan(){
         if (res.fileUrl && res.fileUrl !== '-') pesanWA += '\n📄 *File Order (.txt):*\n' + res.fileUrl + '\n';
       }
       
-      // Tembak WA
       const linkAppWA = 'whatsapp://send?phone=' + NOMOR_WA_ADMIN + '&text=' + encodeURIComponent(pesanWA);
       
-      // Reset Aplikasi
       currentVisit = null; orders = [];
       document.getElementById('activeVisitCard').classList.add('hidden');
+      document.getElementById('jadwalCard').classList.remove('hidden');
       document.getElementById('checkinCard').classList.remove('hidden');
       document.getElementById('ci_lokasi').value = '';
       document.getElementById('selfiePreview').classList.add('hidden');
       
+      loadJadwalSales();
       window.location.href = linkAppWA;
       toast('✅ Membuka WA!');
       
@@ -443,13 +518,12 @@ async function selesaiKunjungan(){
       if(script) script.remove();
     };
 
-    // Panggil API untuk ambil baris terakhir
     const script = document.createElement('script');
     script.id = 'jsonp-latest';
     script.src = API_URL + '?action=latest&callback=ambilLinkWA&t=' + Date.now();
     document.body.appendChild(script);
 
-  }, 4000); // Waktu tunggu 4 detik agar Google selesai upload
+  }, 4000);
 }
 </script>
 </body>
