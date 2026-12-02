@@ -68,9 +68,8 @@
     <div class="info-row"><span>Total Order</span><b id="av_order">Rp 0</b></div>
     <div class="divider"></div>
     <button class="btn-green" onclick="showOrderForm()">🛒 Input Orderan</button>
-    <button class="btn-red" onclick="selesaiKunjungan()" style="margin-top:16px;">✅ SELESAI & KIRIM KE KANTOR</button>
+    <button class="btn-red" onclick="selesaiKunjungan()" style="margin-top:16px;">✅ SELESAI & KIRIM KE KANTOR  </button>
   </div>
-
   <div class="card" id="checkinCard">
     <h2>🟢 Check-in Kunjungan Toko</h2>
     <label>🏪 Pilih Nama Toko</label>
@@ -96,7 +95,6 @@
     <input type="text" id="ci_jam" readonly>
     <button class="btn-primary" style="padding:20px;font-size:17px;" onclick="checkIn()">✅ SIMPAN CHECK-IN ✅ </button>
   </div>
-
   <div class="card hidden" id="orderCard">
     <h2>🛒 Input Orderan</h2>
     <div id="productList"></div>
@@ -109,7 +107,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycby-LanV23Oag702rZlUtVIspVjeHXDHfE20JDKVNwndtEakBX6uJuyuwD-MjOWvLcYy/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzmVveuFW2MH4sxJ_Jp8NqCcCXP0JdnpNYGjZnsCLFkV_7YIXE5YdfMNrkEMV71M-en/exec';
 const NOMOR_WA_ADMIN = '6289657160578';
 
 let DAFTAR_TOKO = [], currentVisit = null, selfieData = null, mediaStream = null, gpsData = null, orders = [];
@@ -193,6 +191,7 @@ function pilihDariJadwal(namaToko) {
   toast('🏪 Toko dipilih: ' + namaToko);
   document.getElementById('checkinCard').scrollIntoView({ behavior: 'smooth' });
 }
+
 function terjemahkanAlamat(lat, lng) {
   return new Promise((resolve) => {
     window.terimaAlamat = function(data) {
@@ -287,6 +286,7 @@ function pakaiTokoManual(){
     toast('✅ Koordinat & alamat diambil');
   }, ()=>{ document.getElementById('ci_lokasi').value = 'Gagal ambil GPS'; }, { enableHighAccuracy: true, timeout: 10000 });
 }
+
 async function openCamera(){
   try{
     mediaStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' } });
@@ -318,10 +318,12 @@ async function capturePhoto(){
 
   const v = document.getElementById('video'), c = document.getElementById('canvas');
   const ctx = c.getContext('2d');
+  
   const MAX_WIDTH = 600;
   const scale = Math.min(1, MAX_WIDTH / (v.videoWidth || 720));
   c.width = (v.videoWidth || 720) * scale;
   c.height = (v.videoHeight || 960) * scale;
+  
   ctx.drawImage(v, 0, 0, c.width, c.height);
 
   const boxHeight = 140;
@@ -335,26 +337,36 @@ async function capturePhoto(){
   const startX = 22;
   let y = c.height - boxHeight + 28;
 
-  ctx.fillStyle = '#FFC107'; ctx.font = 'bold 16px sans-serif';
+  ctx.fillStyle = '#FFC107';
+  ctx.font = 'bold 16px sans-serif';
   ctx.fillText('📍 ' + namaToko.toUpperCase(), startX, y);
 
-  y += 22; ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 12px sans-serif';
+  y += 22;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 12px sans-serif';
   ctx.fillText(tgl + ' • ' + nowStr() + ' WIB', startX, y);
 
-  y += 18; ctx.fillStyle = '#FFFFFF'; ctx.font = '12px sans-serif';
+  y += 18;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '12px sans-serif';
   const alamat = alamatData || '-';
   const maxChar = 40;
-  ctx.fillText(alamat.slice(0, maxChar), startX, y);
-  if (alamat.slice(maxChar, maxChar * 2)) { y += 16; ctx.fillText(alamat.slice(maxChar, maxChar * 2), startX, y); }
+  const b1 = alamat.slice(0, maxChar);
+  const b2 = alamat.slice(maxChar, maxChar * 2);
+  ctx.fillText(b1, startX, y);
+  if (b2) { y += 16; ctx.fillText(b2, startX, y); }
 
-  y += 18; ctx.fillStyle = '#A5D6A7'; ctx.font = 'bold 11px monospace';
+  y += 18;
+  ctx.fillStyle = '#A5D6A7';
+  ctx.font = 'bold 11px monospace';
   ctx.fillText('GPS: ' + gpsData, startX, y);
 
   selfieData = c.toDataURL('image/jpeg', 0.4); 
+  
   const p = document.getElementById('selfiePreview');
   p.src = selfieData; p.classList.remove('hidden');
   closeCamera();
-  toast('📸 Foto siap');
+  toast('📸 Foto siap (ukuran dioptimalkan)');
 }
 
 function closeCamera(){
@@ -482,7 +494,8 @@ async function selesaiKunjungan(){
   toast('⏳ Menyiapkan WhatsApp...');
   setTimeout(() => {
     window.ambilLinkWA = function(res) {
-      let linkMaps = (currentVisit.lat && currentVisit.lng) ? `https://google.com{currentVisit.lat},${currentVisit.lng}` : '-';
+      // PERBAIKAN: Link Maps dikembalikan ke format yang benar (sama seperti 27nov)
+      let linkMaps = (currentVisit.lat && currentVisit.lng) ? `https://www.google.com/maps?q=${currentVisit.lat},${currentVisit.lng}` : '-';
       
       let pesanWA = '*LAPORAN KUNJUNGAN & ORDER*\n' +
                     'Sales : *' + currentVisit.sales + '*\n' +
